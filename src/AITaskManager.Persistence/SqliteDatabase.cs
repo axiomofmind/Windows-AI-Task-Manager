@@ -41,6 +41,7 @@ public sealed class SqliteDatabase
         Directory.CreateDirectory(directory);
 
         await using var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await ExecuteNonQueryAsync(connection, "PRAGMA auto_vacuum = INCREMENTAL;", cancellationToken).ConfigureAwait(false);
         await ExecuteNonQueryAsync(connection, "PRAGMA foreign_keys = ON;", cancellationToken).ConfigureAwait(false);
         await ExecuteNonQueryAsync(connection, "PRAGMA busy_timeout = 5000;", cancellationToken).ConfigureAwait(false);
         await ExecuteScalarAsync<string>(connection, "PRAGMA journal_mode = WAL;", cancellationToken).ConfigureAwait(false);
@@ -71,7 +72,10 @@ public sealed class SqliteDatabase
             await ApplyVersionOneAsync(connection, cancellationToken).ConfigureAwait(false);
         }
 
-        _ = await GetCachedIntegrityAsync(connection, cancellationToken).ConfigureAwait(false);
+        await ExecuteNonQueryAsync(
+            connection,
+            "CREATE INDEX IF NOT EXISTS ix_metric_samples_observed_at ON metric_samples(observed_at_utc);",
+            cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<DatabaseStatus> GetStatusAsync(CancellationToken cancellationToken = default)
@@ -119,7 +123,7 @@ public sealed class SqliteDatabase
 
             cached = await ExecuteScalarAsync<string>(
                 connection,
-                "PRAGMA integrity_check;",
+                "PRAGMA quick_check(1);",
                 cancellationToken).ConfigureAwait(false) ?? "unknown";
             Volatile.Write(ref _cachedIntegrity, cached);
             return cached;
@@ -358,6 +362,8 @@ public sealed class SqliteDatabase
                 ON alerts(state, updated_at_utc);
             CREATE INDEX ix_metric_samples_target_time
                 ON metric_samples(target_id, observed_at_utc);
+            CREATE INDEX ix_metric_samples_observed_at
+                ON metric_samples(observed_at_utc);
 
             INSERT INTO schema_migrations(version, applied_at_utc)
             VALUES (1, $appliedAtUtc);

@@ -200,7 +200,13 @@ public sealed class SqliteWriteQueue : IAsyncDisposable
             );
             """;
         command.Parameters.AddWithValue("$deleteBeforeUtc", deleteBeforeUtc.ToString("O"));
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        var deleted = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        if (deleted > 0)
+        {
+            await using var vacuum = connection.CreateCommand();
+            vacuum.CommandText = "PRAGMA incremental_vacuum(200);";
+            await vacuum.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private sealed record WriteRequest(

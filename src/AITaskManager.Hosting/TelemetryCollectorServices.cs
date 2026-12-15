@@ -13,7 +13,9 @@ internal sealed class GpuTelemetryCollectorService(
     SqliteWriteQueue writeQueue,
     ILogger<GpuTelemetryCollectorService> logger) : BackgroundService
 {
+    private static readonly TimeSpan MetricPersistenceInterval = TimeSpan.FromSeconds(10);
     private int _pollCount;
+    private DateTimeOffset _lastPersistedAtUtc = DateTimeOffset.MinValue;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -24,7 +26,11 @@ internal sealed class GpuTelemetryCollectorService(
             {
                 var snapshot = await provider.GetSnapshotAsync(stoppingToken).ConfigureAwait(false);
                 store.SetGpus(snapshot);
-                _ = writeQueue.TryEnqueueMetricSamples(ToMetricSamples(snapshot));
+                if (snapshot.ObservedAt - _lastPersistedAtUtc >= MetricPersistenceInterval)
+                {
+                    _lastPersistedAtUtc = snapshot.ObservedAt;
+                    _ = writeQueue.TryEnqueueMetricSamples(ToMetricSamples(snapshot));
+                }
                 if (Interlocked.Increment(ref _pollCount) % 60 == 0)
                 {
                     _ = writeQueue.TryEnqueueMetricRetention(
