@@ -6,6 +6,12 @@ The project follows semantic versioning after its first tagged release.
 
 ## Unreleased
 
+## 0.1.0-alpha.3 - 2026-12-15
+
+- Removed the blocking SQLite full integrity check during startup and switched cached health/diagnostics verification to `PRAGMA quick_check(1)`.
+- Enabled incremental `auto_vacuum`, added an `observed_at_utc` index on `metric_samples`, and ran `PRAGMA incremental_vacuum` after retention deletes so the database stays bounded in size.
+- Throttled SQLite GPU metric persistence to once every 10 seconds while keeping live in-memory telemetry and sparklines at 1 second.
+
 ## 0.1.0-alpha.2 - 2026-10-17
 
 - Stopped live dashboard refreshes from overlapping and reduced full diagnostics polling from every second to once per minute.
